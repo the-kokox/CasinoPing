@@ -2,8 +2,10 @@
 import discord
 import os
 import re
+import threading
 from pathlib import Path
 from dotenv import load_dotenv
+from flask import Flask
 
 # Cargar configuración
 load_dotenv(Path(__file__).with_name(".env"))
@@ -26,12 +28,30 @@ ITEMS = {
     ]
 }
 
+# Servidor HTTP para Render
+app = Flask(__name__)
+
+@app.route("/")
+def home():
+    return "CasinoPing activo", 200
+
+@app.route("/health")
+def health():
+    return "OK", 200
+
+def iniciar_servidor():
+    port = int(os.environ.get("PORT", 10000))
+    app.run(
+        host="0.0.0.0",
+        port=port,
+        use_reloader=False
+    )
+
 # Configuración Discord
 intents = discord.Intents.default()
 intents.message_content = True
 
 bot = discord.Client(intents=intents)
-
 
 # Extraer texto de Components V2
 def extraer_texto(componentes):
@@ -97,7 +117,7 @@ async def on_message(message):
 
     print("Texto normalizado:", texto_normalizado)
 
-    # Ignorar catálogo de la tienda
+    # Ignorar catálogo
     if "###storeclickabuttonbelowtoinstantlybuyanitem" in texto_normalizado:
         print("Mensaje ignorado: catálogo de la tienda.")
         return
@@ -157,4 +177,14 @@ async def on_message(message):
         return
 
 
-bot.run(TOKEN)
+# Iniciar servidor web y bot
+if __name__ == "__main__":
+    threading.Thread(
+        target=iniciar_servidor,
+        daemon=True
+    ).start()
+
+    if not TOKEN:
+        raise ValueError("Falta DISCORD_TOKEN en las variables de entorno.")
+
+    bot.run(TOKEN)
